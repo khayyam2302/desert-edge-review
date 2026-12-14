@@ -1,6 +1,6 @@
 # Supplementary code: desert edge-monitoring review
 
-This archive reproduces every analytical number and Figs. 3-6 of the revised
+This archive reproduces every analytical number and Figs. 4-7 of the revised
 manuscript "Edge Intelligence and Multimodal Sensor Fusion for Remote
 Industrial Asset Monitoring in Isolated Deserts: A Review".
 
