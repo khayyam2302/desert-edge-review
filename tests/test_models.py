@@ -88,3 +88,11 @@ def test_redundancy():
     assert m.chain_disconnected_fraction(11, 0.01, False) == pytest.approx(0.058, abs=1e-3)
     assert m.chain_disconnected_fraction(11, 0.01, True) == pytest.approx(0.0114, abs=1e-3)
     assert m.chain_disconnected_fraction(5, 0.0, True) == 0.0
+
+
+def test_sensitivity_base_matches_text():
+    rows = m.sensitivity()
+    first = rows[0][3]
+    assert round(first[0]) == 140 and round(first[2]) == 51
+    for name, vals, out, res in rows:
+        assert len(vals) == len(res) == 3

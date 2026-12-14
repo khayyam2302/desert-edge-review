@@ -70,5 +70,12 @@ def main() -> None:
                   f"{m.chain_disconnected_fraction(n, uu, True):.4f}")
 
 
+def print_sensitivity() -> None:
+    print("\n== Sensitivity (one at a time) ==")
+    for name, vals, out, res in m.sensitivity():
+        print(f"{name:60s} {vals} -> {out}: " + ", ".join(f"{x:.3g}" for x in res))
+
+
 if __name__ == "__main__":
     main()
+    print_sensitivity()

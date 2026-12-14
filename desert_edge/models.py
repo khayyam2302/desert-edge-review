@@ -260,9 +260,11 @@ class SolarNode:
     sun_hours: float = 6.0   # 5.7-6.7 kWh/m2/day GHI across Saudi stations
     soiling: float = 0.30    # average loss between cleanings (assumption)
     system_eff: float = 0.70 # charger, battery round trip, PV heat (assumption)
+    charge_inhibit: float = 0.0  # fraction of harvest lost while the cell is too hot to charge
 
     def harvest_Wh_per_day(self) -> float:
-        return self.panel_W * self.sun_hours * (1 - self.soiling) * self.system_eff
+        return (self.panel_W * self.sun_hours * (1 - self.soiling) * self.system_eff
+                * (1 - self.charge_inhibit))
 
 
 def messages_per_day(nuisance_per_day: float, true_per_day: float = 1.0,
@@ -343,3 +345,75 @@ class ChainDesign:
         # health of all nodes fits one heartbeat: a bitmap of nodes bits
         assert math.ceil(self.nodes / 8) + 8 <= SBD_MO
         return gateways * self.heartbeats + self.alarms_per_day
+
+
+# ---------------------------------------------------------------------------
+# 5. One-at-a-time sensitivity analysis (Section VI-F, Table 15)
+# ---------------------------------------------------------------------------
+
+def sensitivity() -> List[Tuple[str, Tuple[float, float, float], str, Tuple[float, float, float]]]:
+    """Vary one assumption at a time around the base case.
+
+    Returns rows of (parameter, (low, base, high), output name,
+    (output at low, base, high)).
+    """
+    rows = []
+
+    def afford(**kw):
+        node_kw = {k: v for k, v in kw.items() if k in ("soiling", "system_eff", "charge_inhibit")}
+        modem = ModemEnergy(t_session_s=kw.get("t_s", 6.0))
+        return max_nuisance_for_share(SolarNode(panel_W=2.0, **node_kw), modem)
+
+    out = "Nuisance alarms/day affordable by a 2 W node (radio 10% of harvest)"
+    for name, key, vals in (("SBD session time t_s (s)", "t_s", (6.0, 15.0, 25.0)),
+                            ("Soiling loss s", "soiling", (0.1, 0.3, 0.5)),
+                            ("System efficiency eta", "system_eff", (0.85, 0.7, 0.5)),
+                            ("Harvest lost to charge inhibition at high cell temperature",
+                             "charge_inhibit", (0.0, 0.2, 0.4))):
+        rows.append((name, vals, out, tuple(afford(**{key: v}) for v in vals)))
+
+    node = SolarNode(panel_W=2.0)
+    md = ModemEnergy()
+    vals = (5.0, 20.0, 100.0)
+    rows.append(("Fused nuisance alarms per day", vals,
+                 "Radio energy as % of 2 W node harvest",
+                 tuple(100 * radio_Wh_per_day(messages_per_day(v), md) / node.harvest_Wh_per_day()
+                       for v in vals)))
+
+    vals = (5, 11, 20)
+    rows.append(("Relay hops n (u = 0.01)", vals,
+                 "% nodes cut off, single-ended chain",
+                 tuple(100 * chain_disconnected_fraction(n, 0.01, False) for n in vals)))
+    rows.append(("Relay hops n (u = 0.01)", vals,
+                 "% nodes cut off, dual-ended chain",
+                 tuple(100 * chain_disconnected_fraction(n, 0.01, True) for n in vals)))
+
+    vals = (24.0, 72.0, 168.0)
+    rows.append(("Gateway MTTR (h), MTBF 50,000 h, beta 0.05", vals,
+                 "Dual-gateway downtime (min/yr)",
+                 tuple(redundant_unavailability(unavailability(50_000, r), 0.05) * 8760 * 60
+                       for r in vals)))
+    vals = (100_000.0, 50_000.0, 20_000.0)
+    rows.append(("Gateway MTBF (h), MTTR 72 h, beta 0.05", vals,
+                 "Dual-gateway downtime (min/yr)",
+                 tuple(redundant_unavailability(unavailability(m, 72), 0.05) * 8760 * 60
+                       for m in vals)))
+    vals = (0.0, 0.05, 0.1)
+    rows.append(("Gateway common-cause fraction beta", vals,
+                 "Dual-gateway downtime (min/yr)",
+                 tuple(redundant_unavailability(unavailability(50_000, 72), b) * 8760 * 60
+                       for b in vals)))
+
+    vals = (100, 250, 500)
+    rows.append(("Nodes on a line at 200 m spacing", vals,
+                 "SBD messages/day, modem on every node",
+                 tuple(ChainDesign(length_m=n * 200.0).per_node_sbd_messages() for n in vals)))
+    rows.append(("Nodes on a line at 200 m spacing", vals,
+                 "SBD messages/day, two relay gateways",
+                 tuple(ChainDesign(length_m=n * 200.0).gateway_messages(2) for n in vals)))
+
+    vals = (0.1, 1.0, 10.0)
+    rows.append(("Scale factor on all raw rates", vals,
+                 "Smallest required reduction (highway case)",
+                 tuple(cases()[2].reduction * v for v in vals)))
+    return rows

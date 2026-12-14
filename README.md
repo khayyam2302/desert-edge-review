@@ -24,6 +24,11 @@ Contents
     capacity of a node.
   - Gateway redundancy with a common-cause term, and connectivity of a
     single- or dual-ended multi-hop chain.
+  - `sensitivity()`: one-at-a-time sensitivity of the energy, reliability,
+    and network results (session duration, false alarm rate, soiling,
+    battery efficiency and charge inhibition at high temperature, relay hops,
+    gateway MTBF/MTTR and common-cause fraction, number of nodes, raw data
+    rate). This reproduces the sensitivity table of the manuscript.
 - `desert_edge/report.py`: prints the numbers.
 - `desert_edge/figures.py`: regenerates the figures.
 - `tests/test_models.py`: unit and Monte Carlo tests, including the beta
