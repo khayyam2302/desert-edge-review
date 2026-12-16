@@ -1,8 +1,8 @@
 # Supplementary code: desert edge-monitoring review
 
 This archive reproduces every analytical number and the analytical figures
-(Figs. 4-8) of the manuscript "Edge Intelligence and Multimodal Sensor
-Fusion for Industrial IoT Monitoring of Remote Desert Assets: A Review".
+(Figs. 4-8) of the manuscript
+"Edge Intelligence for Satellite-Connected Industrial IoT in Desert Environments: Sensing, Fusion, and Reliability".
 
 Requirements: Python 3.9+, numpy, matplotlib, pytest.
 

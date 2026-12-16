@@ -1,5 +1,5 @@
-"""Analytical models for the review "Edge Intelligence and Multimodal Sensor
-Fusion for Remote Industrial Asset Monitoring in Isolated Deserts".
+"""Analytical models for the review
+"Edge Intelligence for Satellite-Connected Industrial IoT in Desert Environments: Sensing, Fusion, and Reliability".
 
 Every number quoted in Sections II-D, V and VI of the revised manuscript is
 computed here. Run ``python -m desert_edge.report`` to print them and
