@@ -1,14 +1,14 @@
 # Supplementary code: desert edge-monitoring review
 
-This archive reproduces every analytical number and Figs. 4-7 of the revised
-manuscript "Edge Intelligence and Multimodal Sensor Fusion for Remote
-Industrial Asset Monitoring in Isolated Deserts: A Review".
+This archive reproduces every analytical number and the analytical figures
+(Figs. 4-8) of the manuscript "Edge Intelligence and Multimodal Sensor
+Fusion for Industrial IoT Monitoring of Remote Desert Assets: A Review".
 
 Requirements: Python 3.9+, numpy, matplotlib, pytest.
 
 ```
 python -m desert_edge.report          # prints all numbers quoted in the text
-python -m desert_edge.figures out/    # writes fig_budget, fig_fusion, fig_subset, fig_energy (PDF)
+python -m desert_edge.figures out/    # writes fig_budget, fig_fusion, fig_subset, fig_energy, fig_thermal (PDF and PNG)
 python -m pytest -q tests             # checks the quoted numbers
 ```
 
@@ -28,7 +28,18 @@ Contents
     and network results (session duration, false alarm rate, soiling,
     battery efficiency and charge inhibition at high temperature, relay hops,
     gateway MTBF/MTTR and common-cause fraction, number of nodes, raw data
-    rate). This reproduces the sensitivity table of the manuscript.
+    rate, per-attempt session success). This reproduces the sensitivity
+    table of the manuscript.
+  - Parameter estimation: `beta_ci`, `events_for_precision`, `days_for_beta`
+    (confidence intervals and logging time for the common-cause fraction) and
+    `identifiable` (common-cause versus chance coincidences).
+  - `unequal_example`: 2-of-3 voting with unequal sensor rates.
+  - `regime_mixture`: calm and dust-storm regimes (temporal correlation).
+  - `retry_stats`, `max_nuisance_with_retries`: energy and delivery latency
+    with failed SBD sessions and retransmissions.
+  - `enclosure_profile`, `seasonal_affordability`: ambient, enclosure, and
+    processor temperature over a summer and a winter day, battery charge
+    windows, throttling hours, and seasonal alarm capacity.
 - `desert_edge/report.py`: prints the numbers.
 - `desert_edge/figures.py`: regenerates the figures.
 - `tests/test_models.py`: unit and Monte Carlo tests, including the beta

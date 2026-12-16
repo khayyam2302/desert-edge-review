@@ -93,6 +93,22 @@ def test_redundancy():
 def test_sensitivity_base_matches_text():
     rows = m.sensitivity()
     first = rows[0][3]
-    assert round(first[0]) == 140 and round(first[2]) == 51
+    assert round(first[0]) == 164 and round(first[1]) == 140 and round(first[2]) == 51
     for name, vals, out, res in rows:
         assert len(vals) == len(res) == 3
+
+
+def test_pass3_extensions():
+    from desert_edge.models import (events_for_precision, days_for_beta, identifiable,
+                                    unequal_example, regime_mixture, retry_stats,
+                                    enclosure_profile, seasonal_affordability)
+    assert events_for_precision(0.3) == 43
+    assert abs(days_for_beta(0.05, 20, 0.3) - 43) < 1e-9
+    assert identifiable(0.05, 20 / 86400) > 50
+    assert abs(unequal_example(0.2)["vs_best"] - 3.9) < 0.05
+    r = regime_mixture()
+    assert 1.0 < r["ratio"] < 1.1 and r["storm_share"] > 0.5
+    assert abs(retry_stats(0.6)["J_per_msg"] - 16.0) < 1e-9
+    assert enclosure_profile("summer", 20.0, 45.0)["charge_blocked_frac"] > 0.85
+    s = seasonal_affordability()
+    assert s["summer_unshaded_liion"] < 0 < s["winter_unshaded_liion"] < s["summer_shaded_lfp"]

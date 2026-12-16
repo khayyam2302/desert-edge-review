@@ -365,12 +365,16 @@ def sensitivity() -> List[Tuple[str, Tuple[float, float, float], str, Tuple[floa
         return max_nuisance_for_share(SolarNode(panel_W=2.0, **node_kw), modem)
 
     out = "Nuisance alarms/day affordable by a 2 W node (radio 10% of harvest)"
-    for name, key, vals in (("SBD session time t_s (s)", "t_s", (6.0, 15.0, 25.0)),
+    for name, key, vals in (("SBD session time t_s (s)", "t_s", (4.0, 6.0, 25.0)),
                             ("Soiling loss s", "soiling", (0.1, 0.3, 0.5)),
                             ("System efficiency eta", "system_eff", (0.85, 0.7, 0.5)),
                             ("Harvest lost to charge inhibition at high cell temperature",
                              "charge_inhibit", (0.0, 0.2, 0.4))):
         rows.append((name, vals, out, tuple(afford(**{key: v}) for v in vals)))
+
+    vals = (1.0, 0.8, 0.6)
+    rows.append(("Per-attempt SBD session success probability", vals, out,
+                 tuple(max_nuisance_with_retries(q) for q in vals)))
 
     node = SolarNode(panel_W=2.0)
     md = ModemEnergy()
@@ -417,3 +421,137 @@ def sensitivity() -> List[Tuple[str, Tuple[float, float, float], str, Tuple[floa
                  "Smallest required reduction (highway case)",
                  tuple(cases()[2].reduction * v for v in vals)))
     return rows
+
+
+# ---------------------------------------------------------------------------
+# 5. Extensions: estimation precision, unequal rates, temporal correlation,
+#    retries, and thermal/seasonal energy (Sections V and VI)
+# ---------------------------------------------------------------------------
+
+def beta_ci(n_all: float, n_single: float, z: float = 1.96) -> Tuple[float, float, float]:
+    """Point estimate and approximate confidence interval for beta.
+
+    N_K (all-sensor coincidences) is Poisson; N_1 is much larger and its
+    relative error is neglected, so the relative half-width is z / sqrt(N_K).
+    """
+    b = n_all / n_single
+    h = z / math.sqrt(n_all)
+    return b, b * max(0.0, 1 - h), b * (1 + h)
+
+
+def events_for_precision(rel_halfwidth: float, z: float = 1.96) -> int:
+    """Common-cause events needed for a given relative CI half-width."""
+    return math.ceil((z / rel_halfwidth) ** 2)
+
+
+def days_for_beta(beta: float, fa_per_sensor_day: float, rel_halfwidth: float,
+                  z: float = 1.96) -> float:
+    """Observation days needed to estimate beta to the stated precision."""
+    return events_for_precision(rel_halfwidth, z) / (beta * fa_per_sensor_day)
+
+
+def identifiable(beta: float, p: float, K: int = 3) -> float:
+    """Ratio of common-cause coincidences to chance pairwise coincidences.
+
+    Common-cause rate per window: beta*p. Chance coincidences of any pair:
+    C(K,2) p^2. The estimator is usable when this ratio is >> 1.
+    """
+    return beta * p / (math.comb(K, 2) * p * p)
+
+
+def unequal_example(beta: float) -> Dict[str, float]:
+    """Two-of-three voting with unequal marginals (0.02, 0.01, 0.005)."""
+    ps = (0.02, 0.01, 0.005)
+    fused = p_kofn_beta_unequal(ps, beta)
+    return {"fused": fused, "vs_best": min(ps) / fused,
+            "vs_mean": (sum(ps) / 3) / fused}
+
+
+def regime_mixture(p: float = 1e-2, beta_calm: float = 0.05, f_storm: float = 0.05,
+                   m: float = 5.0, beta_storm: float = 0.3) -> Dict[str, float]:
+    """Two-regime (calm/storm) model of temporally correlated nuisance.
+
+    Storm windows (fraction f_storm, consecutive in reality) raise the
+    per-sensor rate by m and the common-cause fraction to beta_storm.
+    Compares the true fused rate with a naive one computed from the
+    time-averaged p and beta.
+    """
+    ps = min(m * p, 0.5)
+    true = (1 - f_storm) * p_kofn_beta(p, beta_calm) + f_storm * p_kofn_beta(ps, beta_storm)
+    pbar = (1 - f_storm) * p + f_storm * ps
+    bbar = ((1 - f_storm) * p * beta_calm + f_storm * ps * beta_storm) / pbar
+    naive = p_kofn_beta(pbar, bbar)
+    storm_share = f_storm * p_kofn_beta(ps, beta_storm) / true
+    return {"true": true, "naive_avg": naive, "ratio": true / naive,
+            "storm_share": storm_share, "pbar": pbar, "reduction_true": pbar / true}
+
+
+def retry_stats(q: float, t_boot: float = 10.0, t_s: float = 6.0, backoff: float = 20.0,
+                p_W: float = 0.8) -> Dict[str, float]:
+    """Energy and delivery latency with per-attempt success probability q.
+
+    The modem boots once, then attempts sessions until one succeeds, waiting
+    ``backoff`` seconds (modem idle, power neglected) between attempts.
+    """
+    attempts = 1 / q
+    energy = p_W * (t_boot + t_s * attempts)
+    mean_lat = t_boot + t_s * attempts + backoff * (attempts - 1)
+    n95 = 1 if q >= 0.95 else math.ceil(math.log(0.05) / math.log(1 - q))
+    lat95 = t_boot + n95 * t_s + (n95 - 1) * backoff
+    return {"attempts": attempts, "J_per_msg": energy, "mean_latency_s": mean_lat,
+            "p95_attempts": n95, "p95_latency_s": lat95}
+
+
+def max_nuisance_with_retries(q: float, node: "SolarNode" = None, share: float = 0.10) -> float:
+    node = node or SolarNode(panel_W=2.0)
+    e = retry_stats(q)["J_per_msg"] / 3600.0
+    return share * node.harvest_Wh_per_day() / e - 25
+
+
+def enclosure_profile(season: str = "summer", shading_dT: float = 20.0,
+                      charge_limit_C: float = 45.0, soc_rise_C: float = 25.0,
+                      soc_throttle_C: float = 80.0) -> Dict[str, float]:
+    """Hourly enclosure temperature from an assumed ambient cycle and solar gain.
+
+    Ambient follows a sinusoid with its minimum at 05:00 and maximum at 15:00:
+    summer 29-45 C, winter 9-22 C (author assumptions for central Arabia).
+    Enclosure air = ambient + shading_dT * G/Gmax, where G is a half-sine
+    from 06:00 to 18:00. Returns the fraction of daily solar energy that
+    arrives while the cell is above its charge limit, the peak enclosure
+    temperature, and hours when a loaded SoC would exceed its throttle point.
+    """
+    lo, hi = (29.0, 45.0) if season == "summer" else (9.0, 22.0)
+    t = [i / 10 for i in range(240)]
+    def amb(h):
+        # piecewise cosine: rise 05->15, fall 15->05
+        if 5 <= h <= 15:
+            x = (h - 5) / 10
+            return lo + (hi - lo) * (1 - math.cos(math.pi * x)) / 2
+        x = ((h - 15) % 24) / 14
+        return hi - (hi - lo) * (1 - math.cos(math.pi * x)) / 2
+    def G(h):
+        return math.sin(math.pi * (h - 6) / 12) if 6 <= h <= 18 else 0.0
+    Te = [amb(h) + shading_dT * G(h) for h in t]
+    Gs = [G(h) for h in t]
+    blocked = sum(g for g, T in zip(Gs, Te) if T > charge_limit_C) / sum(Gs)
+    throttle_h = sum(0.1 for T in Te if T + soc_rise_C > soc_throttle_C)
+    return {"Te_max": max(Te), "Te_min": min(Te), "charge_blocked_frac": blocked,
+            "throttle_hours": throttle_h, "mean_Te": sum(Te) / len(Te)}
+
+
+def seasonal_affordability() -> Dict[str, float]:
+    """Affordable nuisance alarms for a 2 W node in summer and winter.
+
+    Sun hours: summer 7.5 h, winter 4.5 h (author assumptions bracketing the
+    5.7-6.7 kWh/m2/day annual mean). Summer charge loss from the enclosure
+    profile (unshaded Li-ion vs shaded LFP).
+    """
+    md = ModemEnergy()
+    out = {}
+    for label, sun, prof in (("summer_unshaded_liion", 7.5, enclosure_profile("summer", 20.0, 45.0)),
+                             ("summer_shaded_lfp", 7.5, enclosure_profile("summer", 8.0, 60.0)),
+                             ("winter_unshaded_liion", 4.5, enclosure_profile("winter", 20.0, 45.0))):
+        node = SolarNode(panel_W=2.0, sun_hours=sun, charge_inhibit=prof["charge_blocked_frac"])
+        out[label] = max_nuisance_for_share(node, md)
+        out[label + "_inhibit"] = prof["charge_blocked_frac"]
+    return out

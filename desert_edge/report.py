@@ -79,3 +79,29 @@ def print_sensitivity() -> None:
 if __name__ == "__main__":
     main()
     print_sensitivity()
+
+
+def print_extensions() -> None:
+    print("\n== Estimation precision, unequal rates, temporal correlation ==")
+    for r in (0.3, 0.1):
+        print(f"events for +/-{r:.0%}: {m.events_for_precision(r)}; days at beta 0.05 / 0.2 "
+              f"(20 FA/sensor/day): {m.days_for_beta(0.05, 20, r):.0f} / {m.days_for_beta(0.2, 20, r):.0f}")
+    print("identifiability ratio (beta 0.05): p=1e-2:", round(m.identifiable(0.05, 1e-2), 2),
+          " p=20/86400:", round(m.identifiable(0.05, 20 / 86400), 1))
+    for b in (0.0, 0.05, 0.2):
+        print("unequal (0.02,0.01,0.005), beta", b, {k: round(v, 5) for k, v in m.unequal_example(b).items()})
+    for mm in (5, 10):
+        print("regime mixture m =", mm, {k: round(v, 5) for k, v in m.regime_mixture(m=mm).items()})
+    print("\n== Retries ==")
+    for q in (1.0, 0.95, 0.8, 0.6):
+        print(q, {k: round(v, 2) for k, v in m.retry_stats(q).items()},
+              "affordable:", round(m.max_nuisance_with_retries(q)))
+    print("\n== Thermal and seasonal ==")
+    for se in ("summer", "winter"):
+        for dT, lim in ((20.0, 45.0), (8.0, 45.0), (20.0, 60.0), (8.0, 60.0)):
+            print(se, dT, lim, {k: round(v, 2) for k, v in m.enclosure_profile(se, dT, lim).items()})
+    print({k: round(v, 2) for k, v in m.seasonal_affordability().items()})
+
+
+if __name__ == "__main__":
+    print_extensions()
